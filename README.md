@@ -1,102 +1,191 @@
-![](nuget.png)
 # Plugin.Maui.Rotatable
 
-`Plugin.Maui.Rotatable` provides the ability to customize your presentation when the orientation changes inside a .NET MAUI application.
-
-## Install Plugin
-
 [![NuGet](https://img.shields.io/nuget/v/Plugin.Maui.Rotatable.svg?label=NuGet)](https://www.nuget.org/packages/Plugin.Maui.Rotatable/)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Available on [NuGet](http://www.nuget.org/packages/Plugin.Maui.Rotatable).
+A .NET MAUI plugin that exposes the device's current portrait or landscape orientation and notifies `INotifyPropertyChanged` subscribers when it changes.
 
-Install with the dotnet CLI: `dotnet add package Plugin.Maui.Rotatable`, or through the NuGet Package Manager in Visual Studio.
+## Features
 
-### Supported Platforms
+- Detects whether the application is in portrait or landscape orientation.
+- Raises property-change notifications when `IsPortrait` changes.
+- Supports Android, iOS, Mac Catalyst, and Windows.
+- Can be used by inheriting `RotatableImplementation` or through `Rotatable.Default`.
+- Includes a `SetProperty` helper for derived view models.
 
-| Platform | Minimum Version Supported |
-|----------|---------------------------|
-| iOS      | 11+                       |
-| macOS    | 10.15+                    |
-| Android  | 5.0 (API 21)              |
-| Windows  | 11 and 10 version 1809+   |
+## Installation
 
-## API Usage
+Install the package from NuGet:
 
-`Plugin.Maui.Rotatable` provides the `RotatableImplementation` class that has a single property `IsPortrait` that you can get.
+```shell
+dotnet add package Plugin.Maui.Rotatable
+```
 
-You can use it as a base class, e.g.: `{Binding IsPortrait}`
+Or use the NuGet Package Manager in Visual Studio and search for `Plugin.Maui.Rotatable`.
 
-### Straight usage
+## Supported platforms
 
-You can enable your classes to depend on `RotatableImplementation` as per the following example.
+| Platform | Minimum version |
+|---|---:|
+| Android | API 21 (Android 5.0) |
+| iOS | 14.2 |
+| Mac Catalyst | 14.0 |
+| Windows | Windows 10 build 17763 |
+| Tizen | 6.5 (optional) |
+
+The package targets .NET 10 and requires .NET MAUI workloads for the relevant platforms.
+
+## Usage
+
+### Inherit in a view model
+
+Inherit from `RotatableImplementation` to expose orientation-aware properties through data binding:
 
 ```csharp
-public class RotatableViewModel : RotatableImplementation
+using Plugin.Maui.Rotatable;
+
+public partial class MainViewModel : RotatableImplementation
 {
-    
+    private bool _isAvailable;
+
+    public bool IsAvailable
+    {
+        get => _isAvailable;
+        private set => SetProperty(ref _isAvailable, value);
+    }
+
+    public MainViewModel()
+    {
+        IsAvailable = true;
+    }
 }
 ```
 
-Then you can use property `IsPortrait` in your presentation as per the following example.
+`IsPortrait` is read-only and raises `PropertyChanged` when the device orientation changes:
 
-```xaml
-<?xml version="1.0" encoding="utf-8" ?>
+```csharp
+if (Rotatable.Default.IsPortrait)
+{
+    // The app is currently in portrait orientation.
+}
+```
+
+### Bind in XAML
+
+Use `IsPortrait` in a binding converter to customize layout for portrait and landscape orientations:
+
+```xml
 <ContentPage
-    x:Class="MyAwesomeApp.MainPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:c="clr-namespace:MyAwesomeApp.Converters"
-    xmlns:vm="clr-namespace:MyAwesomeApp.ViewModels">
+    xmlns:converters="clr-namespace:MyApp.Converters"
+    xmlns:viewModels="clr-namespace:MyApp.ViewModels"
+    x:Class="MyApp.MainPage"
+    x:DataType="viewModels:MainViewModel">
+
     <ContentPage.BindingContext>
-        <vm:MainPage />
+        <viewModels:MainViewModel />
     </ContentPage.BindingContext>
-    <Grid ColumnDefinitions="*,2*,*" ColumnSpacing="0">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
         <Grid Padding="10" BackgroundColor="Red">
             <Grid.Column>
                 <Binding Path="IsPortrait">
                     <Binding.Converter>
-                        <c:RotatableColumnConverter x:TypeArguments="x:Int32" />
+                        <converters:RotatableColumnConverter x:TypeArguments="x:Int32" />
                     </Binding.Converter>
                 </Binding>
             </Grid.Column>
             <Grid.ColumnSpan>
                 <Binding Path="IsPortrait">
                     <Binding.Converter>
-                        <c:RotatableColumnSpanConverter x:TypeArguments="x:Int32" />
+                        <converters:RotatableColumnSpanConverter x:TypeArguments="x:Int32" />
                     </Binding.Converter>
                 </Binding>
             </Grid.ColumnSpan>
+
             <Label
-                FontSize="Medium"
+                Text="Customized for every orientation"
                 HorizontalTextAlignment="Center"
-                Text="I am customized for every orientation"
-                TextColor="White"
-                VerticalTextAlignment="Center" />
+                VerticalTextAlignment="Center"
+                TextColor="White" />
         </Grid>
     </Grid>
 </ContentPage>
 ```
 
-### Rotatable
+### Static usage
 
-Once you have overridden a `RotatableImplementation` you can interact with it in the following ways:
+`Rotatable.Default` provides a singleton implementation of `IRotatable`:
 
-#### Properties
+```csharp
+bool isPortrait = Rotatable.Default.IsPortrait;
+```
 
-##### `IsPortrait`
+`Rotatable.Default` implements `IRotatable` but is not a view model itself. Bindable pages or view models should generally inherit `RotatableImplementation`.
 
-Gets a value indicating whether the orientation is changed.
+## API
 
-#### Functions
+### `IRotatable`
 
-#### `InvokeProperty(string? propertyName)`
+```csharp
+public interface IRotatable
+{
+    bool IsPortrait { get; }
+    void InvokeProperty(string? propertyName);
+}
+```
 
-Sends an event when a property is changed.
+| Member | Description |
+|---|---|
+| `IsPortrait` | Indicates whether the current orientation is portrait. |
+| `InvokeProperty(propertyName)` | Raises `PropertyChanged` for a property name. |
 
-# Acknowledgements
+### `RotatableImplementation`
 
-This project could not have came to be without these projects and people, thank you! <3
+The concrete implementation implements `IRotatable` and `INotifyPropertyChanged`. It provides:
 
-## Plugin.Maui.Feature template
+- `IsPortrait`
+- `InvokeProperty(string? propertyName)`
+- `SetProperty<T>(ref T field, T newValue, string? propertyName = null)`
 
-Basically the template for this plugin. We have been using this in our .NET MAUI projects with much joy and ease, so thank you so much [Gerald](https://github.com/jfversluis/) (and contributors!) for that. Find the original project [here](https://github.com/jfversluis/Plugin.Maui.Feature/) where we have based our project on and evolved it from there.
+## Platform behavior
+
+- Android and iOS/Mac Catalyst use `DeviceDisplay.MainDisplayInfoChanged`.
+- Windows desktop applications use the main window's `SizeChanged` event. Windows phone/tablet form factors use `DeviceDisplay`.
+- Android, iOS, and Mac Catalyst currently skip desktop form factors.
+- The generic `net` implementation throws `NotSupportedException` for this plugin's properties because orientation tracking requires a platform-specific implementation.
+
+## Sample
+
+A complete sample application is available in [`samples/Plugin.Maui.Rotatable.Sample`](samples/Plugin.Maui.Rotatable.Sample).
+
+Open `samples/Plugin.Maui.Rotatable.Sample.sln` and run the sample on a supported platform.
+
+## Building
+
+```shell
+dotnet restore src/Plugin.Maui.Rotatable.sln
+dotnet build src/Plugin.Maui.Rotatable.sln
+```
+
+Build the sample separately:
+
+```shell
+dotnet restore samples/Plugin.Maui.Rotatable.Sample.sln
+dotnet build samples/Plugin.Maui.Rotatable.Sample.sln
+```
+
+## Contributing
+
+Contributions are welcome. Please open an issue or submit a pull request for bugs, feature requests, or documentation improvements.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
